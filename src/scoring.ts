@@ -7,7 +7,6 @@ import {
   LEGACY_STRESS_ENABLED,
   RISING_TONE_ENABLED,
   type ScoringOptions,
-  type StressSource,
 } from './item';
 
 // A Shadowing question's Scoring options while the item form edits them (see
@@ -25,18 +24,22 @@ export interface ScoringForm {
   stressViet: Record<string, string>; // lower-cased stress word → its Vietnamese pronunciation code
   stressContrastRatio: number;
   melodyMinSimilarity: number;
-  stressSource: StressSource;
+  referenceStressWords: string[]; // lower-cased stress words ticked "Use reference voice"
+  // "Show Vietnamese code" ticks that differ from the default (stress words and both words of a
+  // picked linking pair are ticked; other words aren't): lower-cased word → ticked.
+  vietChoice: Record<string, boolean>;
   fallMatchRatio: number;
   riseMatchRatio: number;
 }
 
-// The form's starting values: the item's saved options, or the defaults.
-export function scoringFormFrom(saved: ScoringOptions | null | undefined): ScoringForm {
+// The form's starting values: the item's saved options, or the defaults. `questionText` turns its
+// saved viet_words back into ticks.
+export function scoringFormFrom(saved: ScoringOptions | null | undefined, questionText = ''): ScoringForm {
   const words = (saved?.stress_words ?? '')
     .split(',')
     .map((w) => w.trim())
     .filter(Boolean);
-  return {
+  const form: ScoringForm = {
     targetedWords: saved?.targeted_words ?? '',
     helperWords: { ...(saved?.helper_words ?? {}) },
     strictConnectedSpeech: saved?.strict_connected_speech ?? false,
@@ -45,10 +48,80 @@ export function scoringFormFrom(saved: ScoringOptions | null | undefined): Scori
     stressViet: parseStressIpa(saved?.stress_words_viet),
     stressContrastRatio: saved?.stress_contrast_ratio ?? DEFAULT_STRESS_CONTRAST_RATIO,
     melodyMinSimilarity: saved?.melody_min_similarity ?? DEFAULT_MELODY_MIN_SIMILARITY,
-    stressSource: saved?.stress_source ?? DEFAULT_STRESS_SOURCE,
+    // An older question saved with stress_source 'reference' had every word checked against the
+    // reference audio: shown as every stress word ticked.
+    referenceStressWords:
+      saved?.stress_source === 'reference' && !saved?.reference_stress_words
+        ? words.map((w) => w.toLowerCase())
+        : (saved?.reference_stress_words ?? '')
+            .split(',')
+            .map((w) => w.trim().toLowerCase())
+            .filter(Boolean),
+    vietChoice: {},
     fallMatchRatio: saved?.fall_match_ratio ?? DEFAULT_FALL_MATCH_RATIO,
     riseMatchRatio: saved?.rise_match_ratio ?? DEFAULT_RISE_MATCH_RATIO,
   };
+  // Saved viet_words: a tick wherever it differs from the default, so the rest still follows the
+  // stress words and pairs.
+  if (saved?.viet_words != null) {
+    const listed = new Set(
+      saved.viet_words
+        .split(',')
+        .map((w) => w.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    for (const w of sentenceWordsOf(questionText)) {
+      const key = w.toLowerCase();
+      if (listed.has(key) !== defaultShowsViet(form, questionText, key)) form.vietChoice[key] = listed.has(key);
+    }
+  }
+  return form;
+}
+
+// The sentence's words, each once ("I'm", "well-known" kept whole), as the word buttons show them.
+export function sentenceWordsOf(text: string): string[] {
+  return Array.from(
+    new Map((text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).map((w) => [w.toLowerCase(), w] as const)).values(),
+  );
+}
+
+// Every pair of neighbouring words in the sentence, as typed, with its first word in lower case
+// (a pair is picked by its first word, as the analyzer matches targeted words).
+export function sentencePairsOf(text: string): { first: string; second: string; key: string }[] {
+  const words = (text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).map((w) => w.replace(/’/g, "'"));
+  return words.slice(0, -1).map((w, i) => ({ first: w, second: words[i + 1]!, key: w.toLowerCase() }));
+}
+
+// A word's "Show Vietnamese code" default: ticked for a stress word and both words of a picked pair.
+function defaultShowsViet(form: ScoringForm, text: string, key: string): boolean {
+  if (form.stressWordList.some((w) => w.trim().toLowerCase() === key)) return true;
+  const targeted = targetedWordListOf(form);
+  return sentencePairsOf(text).some(
+    (p) => targeted.includes(p.key) && (p.first.toLowerCase() === key || p.second.toLowerCase() === key),
+  );
+}
+
+// Whether the student sees `word`'s Vietnamese code: the teacher's tick, else the default.
+export function showsVietOf(form: ScoringForm, text: string, word: string): boolean {
+  const key = word.toLowerCase();
+  return form.vietChoice[key] ?? defaultShowsViet(form, text, key);
+}
+
+// The ticked words of the sentence, as saved ("family, have, a").
+export function vietWordsOf(form: ScoringForm, text: string): string {
+  return sentenceWordsOf(text)
+    .filter((w) => showsVietOf(form, text, w))
+    .join(', ');
+}
+
+// The ticked "Use reference voice" stress words, as saved ("record, present"): only those still
+// among the stress words.
+export function referenceStressWordsOf(form: ScoringForm): string {
+  const ticked = new Set(form.referenceStressWords);
+  return form.stressWordList
+    .map((w) => w.trim())
+    .filter((w) => w !== '' && ticked.has(w.toLowerCase()))
+    .join(', ');
 }
 
 // Saved stress_words_ipa (or stress_words_viet) → { word: ipa }: JSON text, or the older
@@ -102,7 +175,7 @@ function wordPairsOf(form: ScoringForm, values: Record<string, string>): string 
 
 // A pronunciation without the slashes or brackets around it, as VoiceAnalyzer
 // reads it: "/fá-mờ-lì/" → "fá-mờ-lì", "[əˈpɑlədʒi]" → "əˈpɑlədʒi".
-function unwrap(text: string): string {
+export function unwrap(text: string): string {
   return text.trim().replace(/^[/[\]\s]+|[/[\]\s]+$/g, '');
 }
 
@@ -153,7 +226,7 @@ export function isConnectedSpeechOnly(form: ScoringForm): boolean {
 
 // The options as saved, exactly as the teacher panel sends them: a hidden
 // (paused or not applicable) slider saves its default.
-export function scoringOptionsFrom(form: ScoringForm): ScoringOptions {
+export function scoringOptionsFrom(form: ScoringForm, questionText: string): ScoringOptions {
   const strict = isStrict(form);
   const words = stressWordsOf(form);
   return {
@@ -165,7 +238,9 @@ export function scoringOptionsFrom(form: ScoringForm): ScoringOptions {
     stress_words_viet: stressVietOf(form),
     stress_contrast_ratio: words ? form.stressContrastRatio : DEFAULT_STRESS_CONTRAST_RATIO,
     melody_min_similarity: words ? form.melodyMinSimilarity : DEFAULT_MELODY_MIN_SIMILARITY,
-    stress_source: form.stressSource,
+    stress_source: DEFAULT_STRESS_SOURCE,
+    reference_stress_words: words ? referenceStressWordsOf(form) : '',
+    viet_words: vietWordsOf(form, questionText),
     fall_match_ratio: LEGACY_STRESS_ENABLED ? form.fallMatchRatio : DEFAULT_FALL_MATCH_RATIO,
     rise_match_ratio: RISING_TONE_ENABLED ? form.riseMatchRatio : DEFAULT_RISE_MATCH_RATIO,
   };

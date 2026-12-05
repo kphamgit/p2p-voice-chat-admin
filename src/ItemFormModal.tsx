@@ -72,10 +72,11 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
   const [checkOrder, setCheckOrder] = useState(item?.checkOrder ?? false);
   // Only applies to format 7 (Voice Answer).
   const [halfHandsFree, setHalfHandsFree] = useState(item?.halfHandsFree ?? false);
+  const [overStop, setOverStop] = useState(item?.overStop ?? false);
   // Only applies to format 9 (Shadowing).
   const [hideText, setHideText] = useState(item?.hideText ?? false);
   // Only applies to format 9 (Shadowing): its Scoring options (the saved ones, or the defaults).
-  const [scoring, setScoring] = useState(() => scoringFormFrom(item?.scoringOptions));
+  const [scoring, setScoring] = useState(() => scoringFormFrom(item?.scoringOptions, item?.questionText ?? ''));
   const [uploading, setUploading] = useState(0); // images being uploaded right now
   const [saving, setSaving] = useState(false);
   const [targetedMissing, setTargetedMissing] = useState(false); // outline Targeted words after a Save without one
@@ -165,7 +166,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
       buttonClass={buttonClass}
     >
       <VoiceField
-        title={isShadowing ? 'Generate a voice from the question text' : 'Generate a voice'}
+        title="Generate a voice"
         noun="audio"
         placeholder="e.g. I am a student."
         value={mainVoice}
@@ -212,7 +213,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
     // Evaluate Connected Speech checks the targeted words' links, so it needs one.
     if (isQuestion && isShadowing && scoring.strictConnectedSpeech && !scoring.targetedWords.trim()) {
       setTargetedMissing(true);
-      setError('Evaluate Connected Speech is on: type at least one targeted word (Connected Speech), or uncheck it.');
+      setError('Evaluate Connected Speech is on: pick at least one connected word pair (Connected Speech), or uncheck it.');
       return;
     }
     // A Shadowing is repeated after its audio, so it can't be saved without one,
@@ -315,8 +316,8 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
             // Hidden fields are left out, so an existing value survives a format switch.
             ...(showChoices && { choices: choicesValue.trim() || null }),
             ...(isWordsSelect && { checkOrder }),
-            ...(isVoiceAnswer && { halfHandsFree }),
-            ...(isShadowing && { hideText, scoringOptions: scoringOptionsFrom(scoring) }),
+            ...(isVoiceAnswer && { halfHandsFree, overStop }),
+            ...(isShadowing && { hideText, scoringOptions: scoringOptionsFrom(scoring, questionText) }),
             // Format is only set on create; edits never change it.
             ...(!isEdit && { format: formatNumber }),
           }),
@@ -540,6 +541,15 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
                 Half hands-free
                 <span className="text-sm font-normal text-gray-500">
                   (the mic starts by itself when the question's audio ends; the student taps to stop)
+                </span>
+              </label>
+            )}
+            {isVoiceAnswer && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={overStop} onChange={(e) => setOverStop(e.target.checked)} />
+                "Over" stop
+                <span className="text-sm font-normal text-gray-500">
+                  (the student can say "over" at the end of the answer to stop recording, instead of tapping stop)
                 </span>
               </label>
             )}

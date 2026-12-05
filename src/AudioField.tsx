@@ -1,7 +1,9 @@
-import { useCallback, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { apiFetch, apiFetchBlob } from './api';
 import { LibraryHelpModal } from './LibraryHelpModal';
-import { plainText, type Audio } from './item';
+import { PlayButton } from './PlayButton';
+import { AudioMismatchWarning } from './AudioMismatchWarning';
+import type { Audio } from './item';
 import { useTtsChoice } from './useTts';
 import type { VoiceValue } from './VoiceField';
 import { toWav16kMono, wavFileName } from './wav';
@@ -69,8 +71,6 @@ export function AudioField({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showLibraryHelp, setShowLibraryHelp] = useState(false);
   const closeLibraryHelp = useCallback(() => setShowLibraryHelp(false), []);
-
-  const mismatch = mustSayQuestion && value.audio && plainText(questionText) !== value.audio.text;
 
   // "11L River · 0.8×"
   const voiceOf = (audio: Audio) =>
@@ -286,70 +286,23 @@ export function AudioField({
               <span className="text-sm text-gray-500">
                 {pickedId !== undefined ? `The question's ${noun} (from the library):` : `The question's current ${noun}:`}
               </span>
-              <audio key={value.audio.url} src={value.audio.url} controls crossOrigin="anonymous" className="w-full" />
+              {mustSayQuestion ? (
+                // Shadowing: a round Play button (no control bar), then what it says, then the warning.
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PlayButton key={value.audio.url} src={value.audio.url} label={value.audio.text} />
+                    {value.audio.text && <span>“{value.audio.text}”</span>}
+                  </div>
+                  <AudioMismatchWarning questionText={questionText} audio={value.audio} />
+                </>
+              ) : (
+                <audio key={value.audio.url} src={value.audio.url} controls crossOrigin="anonymous" className="w-full" />
+              )}
             </div>
           )}
         </div>
       )}
       {showLibraryHelp && <LibraryHelpModal onClose={closeLibraryHelp} />}
-      {mismatch && (
-        <span className="text-sm text-amber-700">
-          The {noun} says “{value.audio!.text}”, which isn't the question text. Generate the voice again, or pick
-          another {noun}.
-        </span>
-      )}
     </div>
-  );
-}
-
-// The audio a PlayButton is playing now, so starting another one stops it.
-let playingAudio: HTMLAudioElement | null = null;
-
-// A round play button for an audio in the library list; a second click stops it.
-function PlayButton({ src, label }: { src: string; label: string }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const toggle = (e: React.MouseEvent) => {
-    e.preventDefault(); // the button sits inside the row's label: don't tick the checkbox
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-    if (playingAudio && playingAudio !== audio) playingAudio.pause();
-    playingAudio = audio;
-    audio.currentTime = 0;
-    void audio.play().catch((err) => console.error("Library: can't play the audio:", err));
-  };
-  return (
-    <>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={`${playing ? 'Stop' : 'Play'} “${label}”`}
-        title={playing ? 'Stop' : 'Play'}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-blue-600 p-0 text-blue-600 hover:bg-blue-50"
-      >
-        {playing ? (
-          <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
-            <rect x="2" y="1.5" width="3" height="9" />
-            <rect x="7" y="1.5" width="3" height="9" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 12 12" className="ml-0.5 h-3 w-3" fill="currentColor" aria-hidden="true">
-            <path d="M2.5 1.2v9.6L10.5 6z" />
-          </svg>
-        )}
-      </button>
-      <audio
-        ref={audioRef}
-        src={src}
-        preload="none"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-      />
-    </>
   );
 }

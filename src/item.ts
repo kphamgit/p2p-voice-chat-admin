@@ -62,6 +62,7 @@ export interface QuestionItem {
   showExplanationWhenCorrect: boolean; // explanation also after a correct answer
   checkOrder: boolean; // only applies to format 8 (Words Select)
   halfHandsFree: boolean; // only applies to format 7 (Voice Answer): the mic starts by itself after the question's audio
+  overStop: boolean; // only applies to format 7 (Voice Answer): saying "over" at the end of the answer stops the recording (independent of halfHandsFree)
   hideText: boolean; // only applies to format 9 (Shadowing): the sentence stays hidden until the student has tried it from the audio
   scoringOptions: ScoringOptions | null; // only applies to format 9 (Shadowing): how the student's recording is scored
   itemGroupId: number;
@@ -81,7 +82,15 @@ export interface ScoringOptions {
   stress_words_viet?: string; // display only: their Vietnamese pronunciation code, syllables separated by hyphens, as JSON text {"apology": "ơ-pô-lơ-di"}
   stress_contrast_ratio: number; // share of the reference's stressed/unstressed contrast the student must reach
   melody_min_similarity: number; // how closely each stress word's melody must follow the reference's
-  stress_source: StressSource; // who decides the right stressed syllable
+  // Who decides the right stressed syllable: always saved as 'dictionary' now (the CMU
+  // dictionary's first pronunciation). Older questions may have 'reference' (every word from the
+  // reference audio): the form shows that as every stress word ticked in reference_stress_words.
+  stress_source: StressSource;
+  // The stress words checked against the reference voice instead of the dictionary, "record, present".
+  reference_stress_words?: string;
+  // Display only: the only words whose Vietnamese pronunciation code the student sees under the
+  // sentence ("family, have, a"). Missing on older questions (then: linked pairs and stress words).
+  viet_words?: string;
   fall_match_ratio: number; // paused check (sent as its default)
   rise_match_ratio: number; // paused check (sent as its default)
 }

@@ -1,6 +1,8 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { apiFetch } from './api';
+import { AudioMismatchWarning } from './AudioMismatchWarning';
 import type { Audio } from './item';
+import { PlayButton } from './PlayButton';
 import { Toast } from './Toast';
 import { TtsPickers } from './TtsControls';
 import { useTtsChoice } from './useTts';
@@ -36,8 +38,9 @@ interface Props {
   questionText?: string;
   // The question can't be saved without this audio (Shadowing): no Remove button.
   required?: boolean;
-  // The voice always says the question text (Shadowing): no text field or
-  // "same as question text" box. Needs questionText.
+  // Shadowing: "Use question text" (ticked to start with) makes the voice say the question text,
+  // shown in bold; unticked, the text is typed in. The audio shows as a round Play button and
+  // what it says, with a warning under it while that isn't the question text. Needs questionText.
   textIsQuestion?: boolean;
   token: string | null;
   setError: (message: string | null) => void;
@@ -74,7 +77,9 @@ export function VoiceField({
   // After Generate voice: the audio just stored, for the toast saying where.
   const [stored, setStored] = useState<Audio | null>(null);
   const hideStored = useCallback(() => setStored(null), []);
-  const linked = questionText !== undefined && (textIsQuestion || value.sameAsQuestion);
+  // Shadowing's "Use question text" box.
+  const [useQuestionText, setUseQuestionText] = useState(true);
+  const linked = questionText !== undefined && (textIsQuestion ? useQuestionText : value.sameAsQuestion);
   const text = linked ? questionText : value.text;
   const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
 
@@ -102,7 +107,24 @@ export function VoiceField({
     // A div, not a <label>: it holds several inputs and buttons.
     <div className={`${labelClass} rounded border border-gray-300 p-3`}>
       {title}
-      {!textIsQuestion && (
+      {textIsQuestion && questionText !== undefined && (
+        <label className="flex flex-wrap items-center gap-2 font-normal">
+          <input type="checkbox" checked={useQuestionText} onChange={(e) => setUseQuestionText(e.target.checked)} />
+          Use question text
+          {useQuestionText && (
+            <span className="text-gray-500">
+              {questionText.trim() ? (
+                <>
+                  : “<strong className="text-[var(--text-h)]">{questionText.trim()}</strong>”
+                </>
+              ) : (
+                '(type the question text first)'
+              )}
+            </span>
+          )}
+        </label>
+      )}
+      {!(textIsQuestion && useQuestionText) && (
         <label className={labelClass}>
           <span className="text-sm font-normal text-gray-500">{Noun} text: what the voice says</span>
           <input
@@ -192,16 +214,27 @@ export function VoiceField({
       </div>
       {audio && (
         <>
-          {/* crossOrigin for the same reason as the media images. */}
-          <audio
-            key={audio.url}
-            src={audio.url}
-            controls
-            autoPlay={isNew}
-            crossOrigin="anonymous"
-            onError={() => setAudioFailed(audio.url)}
-            className="w-full"
-          />
+          {textIsQuestion ? (
+            // Shadowing: a round Play button (no control bar), then what it says, then the warning.
+            <>
+              <div className="flex flex-wrap items-center gap-2 font-normal">
+                <PlayButton key={audio.url} src={audio.url} label={audio.text} />
+                {audio.text && <span>“{audio.text}”</span>}
+              </div>
+              <AudioMismatchWarning questionText={questionText ?? ''} audio={audio} />
+            </>
+          ) : (
+            // crossOrigin for the same reason as the media images.
+            <audio
+              key={audio.url}
+              src={audio.url}
+              controls
+              autoPlay={isNew}
+              crossOrigin="anonymous"
+              onError={() => setAudioFailed(audio.url)}
+              className="w-full"
+            />
+          )}
           {audioFailed === audio.url && (
             <span className="text-sm text-red-600">
               ⚠️ The audio file couldn't be loaded from S3. If every voice fails, check that the bucket policy makes
