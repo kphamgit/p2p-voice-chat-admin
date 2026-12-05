@@ -258,6 +258,27 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
       );
       return;
     }
+    // A Cloze (1) checks each blank against its own answer: one per blank,
+    // in order, separated by slashes. (A Button Cloze's one key fills every blank.)
+    if (isQuestion && Number(format) === 1) {
+      const keys = answerKey.split('/').map((k) => k.trim());
+      const blanks = bracketAnswers.length;
+      if (blanks === 0) {
+        setError('A Cloze question needs at least one blank: put its answer in [brackets] in the question text.');
+        return;
+      }
+      if (keys.length !== blanks) {
+        setError(
+          `This question has ${blanks} blank${blanks === 1 ? '' : 's'} but its answer key has ${keys.length} answer${keys.length === 1 ? '' : 's'}. ` +
+            'Give one answer per blank, in order, separated by slashes (e.g. am/student), or click Get Answer.',
+        );
+        return;
+      }
+      if (keys.some((k) => !k)) {
+        setError('An answer in the answer key is empty (e.g. "am//student"): give one answer per blank.');
+        return;
+      }
+    }
     if (isQuestion && isVoiceAnswer) {
       if (answerRows.some((a) => !a.trim())) {
         setError('Fill in every answer, or remove the empty rows.');
