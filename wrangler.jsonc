@@ -1,0 +1,12 @@
+{
+  "name": "p2p-voice-chat-admin",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  // Static SPA: serve the Vite build output, fall back to index.html for client routes.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
