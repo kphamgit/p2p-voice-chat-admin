@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useAuth } from './auth-context';
 import { apiFetch } from './api';
 
-// Every multiple-choice answer a student gave in the vocabulary review, newest
-// first, practice repeats of missed cards included (GET /cards/review-log).
+// Every answer a student gave in the vocabulary review, newest first (GET
+// /cards/review-log): self-ratings ("self_rated", the current review), and
+// multiple-choice answers from the earlier review, practice repeats of missed
+// cards included.
 
-type Result = 'correct' | 'wrong' | 'dont_know' | 'timeout';
+type Result = 'correct' | 'wrong' | 'dont_know' | 'timeout' | 'self_rated';
 
 interface LogRow {
   id: number;
@@ -30,6 +32,15 @@ const RESULT_LABEL: Record<Result, string> = {
   wrong: '✗ Wrong',
   dont_know: "I don't know",
   timeout: 'Timed out',
+  self_rated: 'Self-rated',
+};
+
+// A self-rating's button, by its SM-2 quality (the student app's selfRatings).
+const SELF_RATING_LABEL: Record<number, string> = {
+  5: 'I know it very well',
+  4: 'Knew it, but with difficulty',
+  2: 'I vaguely remember it',
+  0: "I don't know it at all",
 };
 
 // The response time, colored the way it was graded: fast (green), slower but in
@@ -84,7 +95,10 @@ export function ReviewLogModal({ userId, username, onClose }: { userId: number; 
 
   const filter = wordFilter.trim().toLowerCase();
   const shown = rows ? (filter ? rows.filter((r) => r.text.toLowerCase().includes(filter)) : rows) : [];
-  const correct = shown.filter((r) => r.result === 'correct');
+  const selfRated = shown.filter((r) => r.result === 'self_rated');
+  const knewIt = selfRated.filter((r) => r.quality >= 4);
+  const multipleChoice = shown.filter((r) => r.result !== 'self_rated');
+  const correct = multipleChoice.filter((r) => r.result === 'correct');
   const fast = correct.filter((r) => r.latencyMs < r.fastAnswerMs);
   const medianMs = median(correct.map((r) => r.latencyMs));
   const gradedCount = shown.filter((r) => r.graded).length;
@@ -129,12 +143,22 @@ export function ReviewLogModal({ userId, username, onClose }: { userId: number; 
               <span>
                 {shown.length} answers ({gradedCount} graded, {shown.length - gradedCount} practice)
               </span>
-              <span>Correct: {pct(correct.length, shown.length)}</span>
-              <span>Fast: {pct(fast.length, shown.length)}</span>
-              <span>Median time (correct): {medianMs === null ? '—' : `${(medianMs / 1000).toFixed(1)} s`}</span>
+              {selfRated.length > 0 && (
+                <span>
+                  Self-rated: {selfRated.length}, knew it (4–5): {pct(knewIt.length, selfRated.length)}
+                </span>
+              )}
+              {multipleChoice.length > 0 && (
+                <>
+                  <span>Correct: {pct(correct.length, multipleChoice.length)}</span>
+                  <span>Fast: {pct(fast.length, multipleChoice.length)}</span>
+                  <span>Median time (correct): {medianMs === null ? '—' : `${(medianMs / 1000).toFixed(1)} s`}</span>
+                </>
+              )}
             </div>
             <p className="m-0 text-sm text-gray-500">
-              Time is from the options appearing to the answer. Correct within the "fast" mark = grade 5, correct but
+              Self-rated: the student saw the definition and rated their recall (grade 5, 4, 2 or 0; below 4 the card
+              comes back tomorrow). Multiple choice (the earlier review): time is from the options appearing to the answer. Correct within the "fast" mark = grade 5, correct but
               slower = grade 4, "I don't know" = 2, wrong or over the time limit = 1. Practice rows are repeats of a
               missed card in the same session; they don't change the schedule.
               {rows.length >= limit && ` Showing the latest ${limit} answers only.`}
@@ -159,19 +183,30 @@ export function ReviewLogModal({ userId, username, onClose }: { userId: number; 
                       <span className="italic text-gray-500">{r.partOfSpeech}</span>
                     </td>
                     <td className={cellClass}>
-                      <div className={r.result === 'correct' ? 'text-green-700' : 'text-red-600'}>
-                        {RESULT_LABEL[r.result] ?? r.result}
-                      </div>
+                      {r.result === 'self_rated' ? (
+                        <div className={r.quality >= 4 ? 'text-green-700' : 'text-red-600'}>
+                          {SELF_RATING_LABEL[r.quality] ?? RESULT_LABEL.self_rated}
+                        </div>
+                      ) : (
+                        <div className={r.result === 'correct' ? 'text-green-700' : 'text-red-600'}>
+                          {RESULT_LABEL[r.result] ?? r.result}
+                        </div>
+                      )}
                       {r.result === 'wrong' && r.chosenDefinition && (
                         <div className="text-sm text-gray-500">Picked: "{r.chosenDefinition}"</div>
                       )}
                     </td>
-                    <td className={`${cellClass} whitespace-nowrap ${latencyClass(r)}`}>
-                      {(r.latencyMs / 1000).toFixed(1)} s
-                      <div className="text-xs text-gray-500">
-                        fast &lt; {r.fastAnswerMs / 1000} s, limit {r.timeLimitMs / 1000} s
-                      </div>
-                    </td>
+                    {r.result === 'self_rated' ? (
+                      // Self-ratings aren't timed.
+                      <td className={cellClass}>—</td>
+                    ) : (
+                      <td className={`${cellClass} whitespace-nowrap ${latencyClass(r)}`}>
+                        {(r.latencyMs / 1000).toFixed(1)} s
+                        <div className="text-xs text-gray-500">
+                          fast &lt; {r.fastAnswerMs / 1000} s, limit {r.timeLimitMs / 1000} s
+                        </div>
+                      </td>
+                    )}
                     <td className={cellClass}>{r.quality}</td>
                     <td className={cellClass}>{r.graded ? 'Graded' : 'Practice'}</td>
                     <td className={`${cellClass} whitespace-nowrap`}>
