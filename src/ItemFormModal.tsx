@@ -43,6 +43,14 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
     return rows.length ? rows : [''];
   });
   const [choices, setChoices] = useState(item?.choices ?? '');
+  // A Button Cloze (format 2) edits its choices one box per blank instead;
+  // they're saved with a "|" between the blanks ("am/is/are|a/an/the"). A
+  // question saved with one list for every blank starts with it in each box.
+  const [blankChoices, setBlankChoices] = useState(() => {
+    const saved = item?.choices ?? '';
+    if (saved.includes('|')) return saved.split('|').map((c) => c.trim());
+    return Array.from({ length: Math.max(1, bracketedAnswers(item?.questionText ?? '').length) }, () => saved);
+  });
   // A Button Select (format 3) edits its choices one per row instead, at
   // least two; they're saved joined with slashes like any other choices.
   const [choiceRows, setChoiceRows] = useState(() => {
@@ -99,10 +107,6 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
   // A Button Select question (format 3) is plain text: the student picks the
   // answer from the choices, so there are no [blanks] in the question.
   const isButtonSelect = Number(format) === 3;
-  // A Button Select's answer key names the correct choice by position,
-  // "choice1" for the first; the student app checks the tapped button's index.
-  const choicesValue = isButtonSelect ? choiceRows.map((c) => c.trim()).join('/') : choices;
-  const keyedChoice = isButtonSelect ? choiceForKey(answerKey, choicesValue) : null;
   // Words Scramble (6) and Words Select (8) questions are written with
   // slashes between the words.
   const isSlashSeparated = [6, 8].includes(Number(format));
@@ -117,6 +121,17 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
   // What's wrong with its brackets (e.g. "[am [is]"), if anything: shown under
   // the question text, and it blocks Get Answer and Save.
   const bracketError = isCloze ? bracketProblem(questionText) : null;
+  const isButtonCloze = Number(format) === 2;
+  // The choices as saved. A Button Cloze has one list per blank (boxes left
+  // over from removed blanks aren't saved).
+  const choicesValue = isButtonSelect
+    ? choiceRows.map((c) => c.trim()).join('/')
+    : isButtonCloze
+      ? bracketAnswers.map((_, i) => choiceList(blankChoices[i] ?? '').join('/')).join('|')
+      : choices;
+  // A Button Select's answer key names the correct choice by position,
+  // "choice1" for the first; the student app checks the tapped button's index.
+  const keyedChoice = isButtonSelect ? choiceForKey(answerKey, choicesValue) : null;
   const isWordsSelect = Number(format) === 8;
   // A Voice Answer (7) is plain text the student answers by speaking; its
   // answer key lists the accepted answers, separated by slashes.
@@ -259,13 +274,13 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
       );
       return;
     }
-    // A Cloze (1) checks each blank against its own answer: one per blank,
-    // in order, separated by slashes. (A Button Cloze's one key fills every blank.)
-    if (isQuestion && Number(format) === 1) {
+    // A Cloze (1) or Button Cloze (2) checks each blank against its own answer:
+    // one per blank, in order, separated by slashes.
+    if (isQuestion && isCloze) {
       const keys = answerKey.split('/').map((k) => k.trim());
       const blanks = bracketAnswers.length;
       if (blanks === 0) {
-        setError('A Cloze question needs at least one blank: put its answer in [brackets] in the question text.');
+        setError('A Cloze or Button Cloze question needs at least one blank: put its answer in [brackets] in the question text.');
         return;
       }
       if (keys.length !== blanks) {
@@ -278,6 +293,27 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
       if (keys.some((k) => !k)) {
         setError('An answer in the answer key is empty (e.g. "am//student"): give one answer per blank.');
         return;
+      }
+      // A Button Cloze's blanks each need choices that include their answer,
+      // or the student could never get past them.
+      if (isButtonCloze) {
+        for (const [i, key] of keys.entries()) {
+          const blank = `Blank ${i + 1} [${bracketAnswers[i]}]`;
+          const text = blankChoices[i] ?? '';
+          const list = choiceList(text);
+          if (text.includes('|')) {
+            setError(`${blank}: separate its choices with slashes (/), not |.`);
+            return;
+          }
+          if (list.length < 2) {
+            setError(`${blank} needs at least two choices, separated by slashes (e.g. am/is/are).`);
+            return;
+          }
+          if (!list.some((c) => normalAnswer(c) === normalAnswer(key))) {
+            setError(`${blank}: its answer "${key}" isn't one of its choices (${list.join(', ')}).`);
+            return;
+          }
+        }
       }
     }
     if (isQuestion && isVoiceAnswer) {
@@ -442,7 +478,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
                 </span>
               )}
               <div className="flex gap-2">
-                <input
+                <textarea
                   value={questionText}
                   onChange={(e) => setQuestionText(e.target.value)}
                   placeholder={
@@ -456,7 +492,8 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
                         ? 'e.g. I/am/a/student/.'
                         : 'e.g. I [am] a student.'
                   }
-                  className={`${inputClass} flex-1`}
+                  rows={3}
+                  className={`${inputClass} flex-1 resize-y font-[inherit] leading-normal`}
                 />
                 {/* Words Scramble (6) and Words Select (8). */}
                 {isSlashSeparated && (
@@ -464,7 +501,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
                     type="button"
                     onClick={() => setQuestionText(insertSlashes(questionText))}
                     disabled={!questionText.trim()}
-                    className="shrink-0 rounded border border-gray-300 px-3 py-2 text-sm font-normal hover:opacity-90 disabled:opacity-50"
+                    className="shrink-0 self-start rounded border border-gray-300 px-3 py-2 text-sm font-normal hover:opacity-90 disabled:opacity-50"
                   >
                     Insert slashes
                   </button>
@@ -650,7 +687,51 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
               </div>
             )}
 
-            {showChoices && !isButtonSelect && (
+            {isButtonCloze && (
+              // A div, not a <label>: it holds several inputs and a button.
+              <div className={labelClass}>
+                Choices
+                {bracketAnswers.length === 0 && (
+                  <span className="text-sm font-normal text-gray-500">
+                    Put each blank's answer in [brackets] in the question text; a box for its choices appears here.
+                  </span>
+                )}
+                {bracketAnswers.map((answer, i) => (
+                  <label key={i} className={labelClass}>
+                    <span className="text-sm font-normal text-gray-500">
+                      Blank {i + 1} [{answer}]
+                    </span>
+                    <input
+                      value={blankChoices[i] ?? ''}
+                      onChange={(e) =>
+                        setBlankChoices((boxes) => {
+                          const next = [...boxes];
+                          while (next.length <= i) next.push('');
+                          next[i] = e.target.value;
+                          return next;
+                        })
+                      }
+                      placeholder="Separated by forward slashes, e.g. am/is/are"
+                      className={inputClass}
+                    />
+                  </label>
+                ))}
+                {bracketAnswers.length > 1 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setBlankChoices((boxes) => bracketAnswers.map(() => boxes[0] ?? ''))}
+                      disabled={!blankChoices[0]?.trim()}
+                      className={buttonClass}
+                    >
+                      Copy blank 1 to all blanks
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {showChoices && !isButtonSelect && !isButtonCloze && (
               <label className={labelClass}>
                 Choices
                 <input
@@ -761,6 +842,12 @@ function choiceList(choices: string): string[] {
     .split('/')
     .map((c) => c.trim())
     .filter(Boolean);
+}
+
+// An answer as the student app compares it: trimmed, single spaces, straight
+// quotes, lower case.
+function normalAnswer(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
 }
 
 // The choice a Button Select answer key ("choice2", any case) points at, or
