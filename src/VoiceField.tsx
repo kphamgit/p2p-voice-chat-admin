@@ -237,9 +237,10 @@ export function VoiceField({
           )}
           {audioFailed === audio.url && (
             <span className="text-sm text-red-600">
-              ⚠️ The audio file couldn't be loaded from S3. If every voice fails, check that the bucket policy makes
-              the audio folder publicly readable: audios/library/*, or dev/audios/library/* for a development
-              server (S3_PREFIX=dev/).
+              ⚠️ The audio file couldn't be loaded from S3. If every voice fails, check two bucket settings: the
+              bucket's CORS rules must list this site's address ({window.location.origin}) in AllowedOrigins, as
+              the player loads the file with CORS; and the bucket policy must make the audio folder publicly
+              readable: audios/library/*, or dev/audios/library/* for a development server (S3_PREFIX=dev/).
             </span>
           )}
           {isNew && (

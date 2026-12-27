@@ -3,6 +3,7 @@ import { useAuth } from './auth-context';
 import { apiFetch } from './api';
 import type { TextItem } from './item';
 import { MediaField } from './MediaField';
+import { parseMedia, serializeMedia } from './media';
 
 // Modal for authoring a text item in an item group. Without an `item` it
 // creates one (POST /text-items, from the items page's "Add Item" in a "text"
@@ -22,7 +23,7 @@ export function TextItemFormModal({ itemGroupId, item, defaultItemNumber, onSave
   // Kept as a string so the input can be cleared while typing; parsed on save.
   const [itemNumber, setItemNumber] = useState(String(item?.itemNumber ?? defaultItemNumber));
   const [content, setContent] = useState(item?.content ?? '');
-  const [media, setMedia] = useState(item?.media ?? '');
+  const [media, setMedia] = useState(() => parseMedia(item?.media ?? ''));
   const [uploading, setUploading] = useState(0); // images being uploaded right now
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export function TextItemFormModal({ itemGroupId, item, defaultItemNumber, onSave
     setSaving(true);
     setError(null);
     try {
-      const body = { itemNumber: number, content, media: media.trim() || null };
+      const body = { itemNumber: number, content, media: serializeMedia(media) };
       if (item) await apiFetch(`/text-items/${item.id}`, token, { method: 'PUT', body });
       else await apiFetch('/text-items', token, { method: 'POST', body: { ...body, itemGroupId: Number(itemGroupId) } });
       onSaved();

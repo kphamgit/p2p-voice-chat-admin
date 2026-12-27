@@ -3,6 +3,7 @@ import SimpleEditor, { type EditorRef } from './components/tiptap_editor/SimpleE
 import { useAuth } from './auth-context';
 import { apiFetch } from './api';
 import { MediaField } from './MediaField';
+import { parseMedia, serializeMedia } from './media';
 import { AudioField } from './AudioField';
 import { plainText, QUESTION_FORMATS, type Audio, type QuestionItem } from './item';
 import { ShadowingScoringOptions } from './ShadowingScoringOptions';
@@ -51,7 +52,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
   });
   // String for the same reason as itemNumber. New items start at defaultFormat.
   const [format, setFormat] = useState(String(item?.format ?? defaultFormat));
-  const [media, setMedia] = useState(item?.media ?? '');
+  const [media, setMedia] = useState(() => parseMedia(item?.media ?? ''));
   // The question's audio and its trailing audio (see AudioField). Their "same
   // as question text" boxes (see SAME_AS_QUESTION_FORMATS) start checked when
   // the saved audio says the question text.
@@ -327,7 +328,7 @@ export function ItemFormModal({ itemGroupId, itemType, item, defaultItemNumber, 
           ...(isQuestion && {
             questionText: questionText.trim() || null,
             questionPrompt: questionPrompt.trim() || null,
-            media: media.trim() || null,
+            media: serializeMedia(media),
             audioId: mainVoice.audio?.id ?? null,
             trailingAudioId: trailingVoice.audio?.id ?? null,
             explanation: explanationHtml(explanationEditor.current),
