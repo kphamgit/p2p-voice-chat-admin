@@ -12,16 +12,13 @@ import {
 // A Shadowing question's Scoring options while the item form edits them (see
 // ShadowingScoringOptions). Stress words are one field each; they're saved
 // joined as "accept, apology". Each word's IPA (optional, display only) is
-// kept by the lower-cased word and saved as stress_words_ipa, JSON text; its
-// Vietnamese pronunciation code (optional, display only, syllables separated by
-// hyphens: "ơ-pô-lơ-di") likewise, as stress_words_viet.
+// kept by the lower-cased word and saved as stress_words_ipa, JSON text.
 export interface ScoringForm {
   targetedWords: string;
   helperWords: Record<string, string>; // lower-cased targeted word → its helper word (kept for removed words, in case they come back)
   strictConnectedSpeech: boolean;
   stressWordList: string[];
   stressIpa: Record<string, string>; // lower-cased stress word → its American IPA
-  stressViet: Record<string, string>; // lower-cased stress word → its Vietnamese pronunciation code
   stressContrastRatio: number;
   melodyMinSimilarity: number;
   referenceStressWords: string[]; // lower-cased stress words ticked "Use reference voice"
@@ -45,7 +42,6 @@ export function scoringFormFrom(saved: ScoringOptions | null | undefined, questi
     strictConnectedSpeech: saved?.strict_connected_speech ?? false,
     stressWordList: words.length ? words : [''],
     stressIpa: parseStressIpa(saved?.stress_words_ipa),
-    stressViet: parseStressIpa(saved?.stress_words_viet),
     stressContrastRatio: saved?.stress_contrast_ratio ?? DEFAULT_STRESS_CONTRAST_RATIO,
     melodyMinSimilarity: saved?.melody_min_similarity ?? DEFAULT_MELODY_MIN_SIMILARITY,
     // An older question saved with stress_source 'reference' had every word checked against the
@@ -124,7 +120,7 @@ export function referenceStressWordsOf(form: ScoringForm): string {
     .join(', ');
 }
 
-// Saved stress_words_ipa (or stress_words_viet) → { word: ipa }: JSON text, or the older
+// Saved stress_words_ipa → { word: ipa }: JSON text, or the older
 // "accept: əkˈsɛpt, apology: əˈpɑlədʒi" pairs (as VoiceAnalyzer reads both).
 export function parseStressIpa(text: string | null | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -157,11 +153,6 @@ export function parseStressIpa(text: string | null | undefined): Record<string, 
 // stress words that have one; '' when none do.
 export function stressIpaOf(form: ScoringForm): string {
   return wordPairsOf(form, form.stressIpa);
-}
-
-// The stress words' Vietnamese pronunciation code as saved, the same way.
-export function stressVietOf(form: ScoringForm): string {
-  return wordPairsOf(form, form.stressViet);
 }
 
 function wordPairsOf(form: ScoringForm, values: Record<string, string>): string {
@@ -235,7 +226,6 @@ export function scoringOptionsFrom(form: ScoringForm, questionText: string): Sco
     strict_connected_speech: strict,
     stress_words: words,
     stress_words_ipa: stressIpaOf(form),
-    stress_words_viet: stressVietOf(form),
     stress_contrast_ratio: words ? form.stressContrastRatio : DEFAULT_STRESS_CONTRAST_RATIO,
     melody_min_similarity: words ? form.melodyMinSimilarity : DEFAULT_MELODY_MIN_SIMILARITY,
     stress_source: DEFAULT_STRESS_SOURCE,

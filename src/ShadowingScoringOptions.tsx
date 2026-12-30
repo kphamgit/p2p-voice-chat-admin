@@ -126,7 +126,6 @@ export function ShadowingScoringOptions({
           stressWords: word.trim(),
           referenceStressWords: made.useRef ? key : '',
           stressWordsIpa: { [key]: value.stressIpa[key] ?? '' },
-          stressWordsViet: { [key]: value.stressViet[key] ?? '' },
         },
       });
       const result = data.words.find((w) => sameWord(w.word, word)) ?? data.words[0];
@@ -371,18 +370,6 @@ export function ShadowingScoringOptions({
                         title="Optional: leave empty to use the American IPA made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it, with ˈ before the stressed syllable, e.g. əˈpɑlədʒi. Shown with the results; it doesn't change the score."
                         lang="und-fonipa"
                         className={`${inputClass} w-48 disabled:opacity-50`}
-                      />
-                      <input
-                        value={value.stressViet[word.trim().toLowerCase()] ?? ''}
-                        onChange={(e) =>
-                          set('stressViet', { ...value.stressViet, [word.trim().toLowerCase()]: e.target.value })
-                        }
-                        disabled={!word.trim()}
-                        placeholder={i === 0 ? 'Vietnamese (auto), e.g. ơ-pô-lơ-di' : 'Vietnamese (auto)'}
-                        aria-label={`Vietnamese pronunciation code of stress word ${i + 1}`}
-                        title="Optional: leave empty to use the Vietnamese pronunciation code made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it: one part per syllable, separated by hyphens (ơ-pô-lơ-di). Shown under the IPA syllables in the results; it doesn't change the score."
-                        lang="vi"
-                        className={`${inputClass} w-44 disabled:opacity-50`}
                       />
                       <label
                         className={`flex items-center gap-1 whitespace-nowrap text-sm ${word.trim() ? 'cursor-pointer' : 'opacity-50'}`}

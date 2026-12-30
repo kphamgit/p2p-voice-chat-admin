@@ -14,7 +14,7 @@ interface ItemGroup {
   displayType: ItemDisplayType | null;
   itemType: ItemType | null;
   unitId: number;
-  _count: { questionItems: number }; // included by GET /units/:id/item-groups
+  _count: { questionItems: number; textItems: number }; // included by GET /units/:id/item-groups
 }
 
 interface ItemGroupDataRowProps extends genericItemType {
@@ -33,7 +33,8 @@ async function fetchItemGroups(unitId: string, token: string | null): Promise<It
     description: group.description ?? '',
     displayType: group.displayType ?? '',
     itemType: group.itemType ?? '',
-    itemCount: group._count.questionItems,
+    // The items its page lists: text items in a "text" group, questions otherwise.
+    itemCount: group.itemType === 'text' ? group._count.textItems : group._count.questionItems,
   }));
 }
 

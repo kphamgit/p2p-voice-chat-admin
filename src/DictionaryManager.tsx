@@ -2,23 +2,9 @@ import { useState } from 'react';
 import { useAuth } from './auth-context';
 import { apiFetch } from './api';
 
-// Copies the dictionary (entries, parts of speech, senses, idioms, examples)
-// from the Django app's database into this server's (POST /dictionary/sync).
-// Django is where the dictionary is edited: Preview shows what would change,
-// Sync makes this server's copy match Django's exactly. Look up shows a word's
-// entry in the Vietnamese (Hồ Ngọc Đức) dictionary as stored here
-// (GET /dictionary/entries), e.g. to check a sync.
-
-interface TableChanges {
-  table: string;
-  new: number;
-  changed: number;
-  deleted: number;
-}
-interface SyncResult {
-  tables: TableChanges[];
-  applied: boolean; // false for a preview, or when everything was already in sync
-}
+// Look up shows a word's entry in the Vietnamese (Hồ Ngọc Đức) dictionary
+// (GET /dictionary/entries, which reads it from VietDictionary: the dictionary
+// is there, edited through the Django app; this server keeps no copy).
 
 // A word's entry as GET /dictionary/entries returns it (one per source).
 interface Example {
@@ -50,7 +36,7 @@ interface PartOfSpeech {
   idioms: { id: number; phrase: string | null; translation: string | null }[];
 }
 interface DictEntry {
-  id: number;
+  id: number | null; // null for an entry without parts of speech
   headWord: string;
   hyphenated: string;
   source: string | null;
@@ -62,28 +48,6 @@ const VIET_SOURCE = 'ho-ngoc-duc-stardict';
 
 export function DictionaryManager() {
   const { token } = useAuth();
-  const [busy, setBusy] = useState<'preview' | 'sync' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // The last result, and whether it came from a preview or a sync.
-  const [result, setResult] = useState<{ kind: 'preview' | 'sync'; data: SyncResult; at: Date } | null>(null);
-
-  const run = async (kind: 'preview' | 'sync') => {
-    if (kind === 'sync' && !window.confirm("Overwrite this server's dictionary with Django's?")) return;
-    setBusy(kind);
-    setError(null);
-    try {
-      const data = await apiFetch<SyncResult>('/dictionary/sync', token, {
-        method: 'POST',
-        body: { dryRun: kind === 'preview' },
-      });
-      setResult({ kind, data, at: new Date() });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sync failed.');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const [word, setWord] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -104,66 +68,12 @@ export function DictionaryManager() {
     }
   };
 
-  const total = (t: TableChanges) => t.new + t.changed + t.deleted;
-  const inSync = result?.data.tables.every((t) => total(t) === 0);
-
   return (
     <div className="flex max-w-2xl flex-col gap-4 p-5 text-left">
       <h2 className="text-2xl">Manage Viet Dictionary</h2>
       <p className="m-0">
-        The dictionary is edited in the Django app. <strong>Sync</strong> copies it here, adding, updating and deleting
-        rows so this copy matches Django's exactly. <strong>Preview</strong> shows what a sync would change, without
-        changing anything.
+        The dictionary lives in VietDictionary and is edited through the Django app. This server reads it from there.
       </p>
-
-      <div className="flex items-center gap-2">
-        <button onClick={() => run('preview')} disabled={busy !== null} className={buttonClass}>
-          {busy === 'preview' ? 'Checking…' : 'Preview'}
-        </button>
-        <button onClick={() => run('sync')} disabled={busy !== null} className={`${buttonClass} bg-green-600 text-white`}>
-          {busy === 'sync' ? 'Syncing…' : 'Sync'}
-        </button>
-      </div>
-
-      {error && (
-        <p className="m-0 text-red-600" role="alert">
-          ⚠️ {error}
-        </p>
-      )}
-
-      {result && (
-        <div className="flex flex-col gap-2">
-          <p className="m-0 font-semibold">
-            {inSync
-              ? 'Already in sync: nothing to change.'
-              : result.kind === 'preview'
-                ? 'Preview: a sync would make these changes.'
-                : 'Synced: these changes were made.'}{' '}
-            <span className="font-normal text-gray-500">({result.at.toLocaleTimeString()})</span>
-          </p>
-          <table className="border-collapse">
-            <thead>
-              <tr>
-                {['Table', 'New', 'Changed', 'Deleted'].map((h) => (
-                  <th key={h} className="border border-gray-300 px-3 py-1 text-left">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.data.tables.map((t) => (
-                <tr key={t.table} className={total(t) ? 'font-semibold' : 'text-gray-500'}>
-                  <td className="border border-gray-300 px-3 py-1">{t.table}</td>
-                  <td className="border border-gray-300 px-3 py-1 text-right">{t.new}</td>
-                  <td className="border border-gray-300 px-3 py-1 text-right">{t.changed}</td>
-                  <td className="border border-gray-300 px-3 py-1 text-right">{t.deleted}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
 
       <h3 className="mt-4 mb-0 text-xl">Look up</h3>
       <p className="m-0 text-sm text-gray-500">Searches the Vietnamese dictionary (Hồ Ngọc Đức) only.</p>
@@ -192,10 +102,10 @@ export function DictionaryManager() {
       {found &&
         (found.entries.length === 0 ? (
           <p className="m-0">
-            No entry for <strong>{found.word}</strong> in the Vietnamese dictionary here. If it's in Django, a sync will bring it over.
+            No entry for <strong>{found.word}</strong> in the Vietnamese dictionary.
           </p>
         ) : (
-          found.entries.map((entry) => <EntryView key={entry.id} entry={entry} />)
+          found.entries.map((entry, i) => <EntryView key={entry.id ?? `none-${i}`} entry={entry} />)
         ))}
     </div>
   );
@@ -213,7 +123,7 @@ function EntryView({ entry }: { entry: DictEntry }) {
         )}
       </h4>
       <p className="m-0 text-sm text-gray-500">
-        Source: {entry.source ?? 'none'} · entry id {entry.id}
+        Source: {entry.source ?? 'none'}{entry.id !== null && <> · entry id {entry.id}</>}
       </p>
       {entry.partOfSpeeches.map((pos) => (
         <div key={pos.id} className="mt-3">
